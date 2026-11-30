@@ -1731,6 +1731,16 @@ function pesoProm(dia, valKey, pesoKey){
   return sp? sv/sp : 0;
 }
 
+// Recuperación acumulada POR CONTENIDO (criterio oficial definido por JC el 30-nov-26):
+// Σ(t secas × ley × rec) / Σ(t secas × ley) = oz recuperables / oz en cabeza.
+// Es el mismo criterio del Panel Ejecutivo, del Generador Semanal y del Balance.
+function recContenido(dia, leyKey, recKey){
+  let num=0, den=0;
+  for(let i=0;i<dia;i++){ const d=state.dias[i], t=d.molido_seco||0, l=d[leyKey]||0, r=d[recKey]||0;
+    if(t>0 && l>0 && r>0){ num += t*l*r; den += t*l; } }
+  return den ? num/den : 0;
+}
+
 function renderFlash(){
   const dia = state.selectedDay;
   const d = state.dias[dia-1];
@@ -2032,8 +2042,8 @@ function renderCharts(){
      ]}),
      scales:{ y:{ type:'linear', min:20, max:100 }, x:{ ticks:{ callback: ensayeTickCallback(dias.length-1) } } },
      badges:()=>[
-       {label:'Rec Au Acumulado', value:fmt(pesoProm(state.selectedDay,'recuperacion_au','molido_seco')*100,2)+'%', color:GOLD},
-       {label:'Rec Ag Acumulado', value:fmt(pesoProm(state.selectedDay,'recuperacion_ag','molido_seco')*100,2)+'%', color:SILVER},
+       {label:'Rec Au Acumulado', value:fmt(recContenido(state.selectedDay,'ley_au','recuperacion_au')*100,2)+'%', color:GOLD},
+       {label:'Rec Ag Acumulado', value:fmt(recContenido(state.selectedDay,'ley_ag','recuperacion_ag')*100,2)+'%', color:SILVER},
        {label:'Proyección Au', value:fmt(proyValue(dias,'proy_recup_au')*100,1)+'%', color:GOLD, dash:true},
        {label:'Proyección Ag', value:fmt(proyValue(dias,'proy_recup_ag')*100,1)+'%', color:SILVER, dash:true},
      ]},
