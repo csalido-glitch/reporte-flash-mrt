@@ -28,6 +28,13 @@
    16:9 sin deformar la imagen ni cambiarle el marco a la plantilla. */
 .mp-fila{ display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; align-items:start; }
 .mp-fila.apilado{ grid-template-columns:1fr; gap:10px; }
+.mp-fila.dos{ grid-template-columns:1fr 1fr; gap:40px; }
+#capMineral .chart-box h3{ font-size:20px; }
+#capMineral .mp-cab h4{ font-size:17px; }
+#capMineral .mp-num{ width:24px; height:24px; font-size:13px; }
+#capMineral .mp-tot{ margin-left:31px; font-size:13px; }
+#capMineral .mp-tot b{ font-size:19px; }
+#capMineral .chart-note{ font-size:13px; }
 .mp-paso{ min-width:0; }
 .mp-cab{ display:flex; align-items:center; gap:7px; }
 .mp-num{ width:18px; height:18px; border-radius:50%; background:var(--navy); color:#fff;
@@ -887,11 +894,13 @@ function mineralBloqueHtml(s, altos, cuales, apilado){
         `<b>${fmtG(suma(s.st),0)} t</b> húmedas${s.stockLabel ? ' · al '+s.stockLabel : ''}`,
         'mpStock', s.st, 'Sin desglose por procedencia en este archivo.', alto('st')),
   };
-  return `<div class="mp-fila${apilado ? ' apilado' : ''}">` + (cuales || [1,2,3]).map(k=> todos[k]()).join('') + `</div>`;
+  return `<div class="mp-fila${apilado ? ' apilado' : ((cuales||[]).length===2 ? ' dos' : '')}">` + (cuales || [1,2,3]).map(k=> todos[k]()).join('') + `</div>`;
 }
 
 function mineralPintaG(id, serie, maxComun){
   if(!serie.length) return;
+  // Fletes y Alimentación van lado a lado a todo el ancho de la lámina: letra mayor.
+  const g = (id==='mpFletes' || id==='mpAlim') ? 1.25 : 1;
   const cv = document.getElementById(id);
   if(!cv) return;
   const total = serie.reduce((a,p)=> a + p.valor, 0);
@@ -911,10 +920,10 @@ function mineralPintaG(id, serie, maxComun){
   capturedCharts[id] = new Chart(cv, {
     type:'bar',
     data:{ labels: serie.map(p=>p.nombre), datasets:[{
-      data: serie.map(p=>p.valor), backgroundColor: base, borderRadius:3, barPercentage:.8,
+      data: serie.map(p=>p.valor), backgroundColor: base, borderRadius:3, barPercentage:.8, maxBarThickness:46,
       datalabels:{
         display:true, anchor:'end', align:'right', offset:4, clip:false,
-        color:'#444', font:{size:9, weight:'bold'}, textAlign:'left',
+        color:'#444', font:{size:10.5*g, weight:'bold'}, textAlign:'left',
         // El tonelaje y el porcentaje en dos renglones: en una columna angosta,
         // "20,180 t · 73%" en un solo renglón se come la barra más larga.
         formatter: v => [fmtG(v,0)+' t', (total ? Math.round(v/total*100) : 0)+'%']
@@ -922,15 +931,15 @@ function mineralPintaG(id, serie, maxComun){
     }]},
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false, devicePixelRatio:2,
-      layout:{ padding:{ right:58 } },
+      layout:{ padding:{ right:64*g } },
       plugins:{ legend:{display:false}, tooltip:{enabled:false} },
       scales:{
-        x:{ min:0, max:max, ticks:{ font:{size:8.5}, stepSize:paso, maxRotation:0, autoSkip:false,
+        x:{ min:0, max:max, ticks:{ font:{size:9.5*g}, stepSize:paso, maxRotation:0, autoSkip:false,
               callback: v => v ? (enMiles ? (Math.round(v/100)/10)+'k' : fmtG(v,0)) : 0 },
             grid:{ color:'#f2f2f2' } },
         y:{ grid:{display:false},
-            afterFit: (sc)=>{ sc.width = Math.max(sc.width, anchoNombresG(serie, 10)); },
-            ticks:{ font:{size:10}, autoSkip:false } }
+            afterFit: (sc)=>{ sc.width = Math.max(sc.width, anchoNombresG(serie, 11.5*g)); },
+            ticks:{ font:{size:11.5*g}, autoSkip:false } }
       }
     }
   });
@@ -1033,10 +1042,13 @@ async function captureCharts(){
   const sMin = mineralSeriesG();
   const periodoTxt = CTX.mesCompleto ? CTX.mesCompLabel+' completo' : CTX.mesCompLabel+' al '+fechaCorta(CTX.monthEndCap);
   const altoDe = n => Math.max(90, Math.max(n,3)*26 + 34);
-  const gC = makeGroup(zone,'one','capMineral','1040px');
+  // Fletes y Alimentación lado a lado (misma altura): la slide es 16:9 y así
+  // la imagen ocupa todo el ancho bajo el título en vez de una columna angosta.
+  const altoLado = Math.max(400, Math.max(sMin.fl.length, sMin.al.length)*58 + 60);
+  const gC = makeGroup(zone,'one','capMineral','1300px');
   const boxC = document.createElement('div'); boxC.className='chart-box';
   boxC.innerHTML = `<h3>Mineral por Procedencia — ${periodoTxt}</h3>`
-    + mineralBloqueHtml(sMin, {fl:altoDe(sMin.fl.length), al:altoDe(sMin.al.length)}, [1,2], true)
+    + mineralBloqueHtml(sMin, {fl:altoLado, al:altoLado}, [1,2], false)
     + `<div class="chart-note">Tonelaje Húmedo</div>`;
   gC.appendChild(boxC);
   const gS = makeGroup(zone,'one','capStock','1300px');
@@ -1104,7 +1116,7 @@ async function captureCharts(){
   return shots;
 }
 
-async function replaceSlideImages(zip, slidePath, pngBlob){
+async function replaceSlideImages(zip, slidePath, pngBlob, opts){
   const m = slidePath.match(/slide(\d+)\.xml$/);
   if(!m) return false;
   const relsPath = `ppt/slides/_rels/slide${m[1]}.xml.rels`;
@@ -1133,11 +1145,19 @@ async function replaceSlideImages(zip, slidePath, pngBlob){
     const xf = pic.match(/<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/);
     if(!xf || !iw || !ih) continue;
     const x0=+xf[1], y0=+xf[2], cx=+xf[3], cy=+xf[4];
-    const ratioMarco = cx/cy, ratioImg = iw/ih;
-    if(Math.abs(ratioImg/ratioMarco - 1) <= 0.12) continue;
-    let w=cx, h=cy;
-    if(ratioImg > ratioMarco){ h = Math.round(cx/ratioImg); } else { w = Math.round(cy*ratioImg); }
-    const nx = x0 + Math.round((cx-w)/2), ny = y0 + Math.round((cy-h)/2);
+    let X=x0, Y=y0, CX=cx, CY=cy;
+    const completa = !!(opts && opts.areaCompleta && opts.W && opts.H);
+    // Mineral por Procedencia: el marco pasa a ser todo el ancho útil bajo el título,
+    // para aprovechar el espacio vacío que dejaba la columna angosta.
+    if(completa){
+      X = Math.round(opts.W*0.03); CX = opts.W - 2*X;
+      CY = Math.round(opts.H*0.95) - Y;
+    }
+    const ratioMarco = CX/CY, ratioImg = iw/ih;
+    if(!completa && Math.abs(ratioImg/ratioMarco - 1) <= 0.12) continue;
+    let w=CX, h=CY;
+    if(ratioImg > ratioMarco){ h = Math.round(CX/ratioImg); } else { w = Math.round(CY*ratioImg); }
+    const nx = X + Math.round((CX-w)/2), ny = Y + Math.round((CY-h)/2);
     let nuevo = pic.replace(xf[0], `<a:off x="${nx}" y="${ny}"/><a:ext cx="${w}" cy="${h}"/>`)
                    .replace(/<a:srcRect[^>]*\/>/, '');
     xml = xml.replace(pic, nuevo); cambio = true;
@@ -1659,7 +1679,13 @@ async function generarPptx(){
         if(applied.length){ zip.file(name, out); appliedHere = applied; }
       }
       if(shots && kind && shots[kind]){
-        const ok = await replaceSlideImages(zip, name, shots[kind]);
+        let optsImg = null;
+        if(kind === 'mineral'){
+          const pz = zip.file('ppt/presentation.xml');
+          const sz = pz ? (await pz.async('string')).match(/<p:sldSz cx="(\d+)" cy="(\d+)"/) : null;
+          if(sz) optsImg = {areaCompleta:true, W:+sz[1], H:+sz[2]};
+        }
+        const ok = await replaceSlideImages(zip, name, shots[kind], optsImg);
         if(ok) appliedHere.push('imagen actualizada');
       }
       if(appliedHere.length){
