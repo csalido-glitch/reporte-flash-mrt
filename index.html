@@ -4269,7 +4269,10 @@ function panelCorte(m, per, dFin, ultimoDia, dIni){
       ozAu, ozAg,
       ozEq: ozEqRango(ini+1, dFin)};
   }
-  const dRef = (per==='mescPpto') ? ultimoDia : dFin;
+  let dRef = (per==='mescPpto') ? ultimoDia : dFin;
+  // Si el mes se subió "hasta el día" (corte), los días posteriores no traen acumulado:
+  // se toma el último día que sí lo tiene para que Mes y Año no salgan vacíos.
+  if(per!=='mescPpto'){ while(dRef>1 && nn(A(dRef,30))==null) dRef--; }
   return {tms:nn(A(dRef,30)), leyAu:nn(A(dRef,31)), leyAg:nn(A(dRef,33)),
     recAu:nn(A(dRef,39)), recAg:nn(A(dRef,40)),
     ozAu:nn(A(dRef,50)), ozAg:nn(A(dRef,51)), ozEq:ozEqRango(1, dRef)};
