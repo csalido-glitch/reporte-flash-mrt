@@ -1044,7 +1044,9 @@ async function captureCharts(){
   const altoDe = n => Math.max(90, Math.max(n,3)*26 + 34);
   // Fletes y Alimentación lado a lado (misma altura): la slide es 16:9 y así
   // la imagen ocupa todo el ancho bajo el título en vez de una columna angosta.
-  const altoLado = Math.max(400, Math.max(sMin.fl.length, sMin.al.length)*58 + 60);
+  // Alto fijo entre 400 y 560 px: con muchas procedencias (16+) las barras se adelgazan en vez de
+  // hacer la imagen alta y angosta (en la lámina 16:9 dejaba huecos a los lados).
+  const altoLado = Math.min(560, Math.max(400, Math.max(sMin.fl.length, sMin.al.length)*58 + 60));
   const gC = makeGroup(zone,'one','capMineral','1300px');
   const boxC = document.createElement('div'); boxC.className='chart-box';
   boxC.innerHTML = `<h3>Mineral por Procedencia — ${periodoTxt}</h3>`
