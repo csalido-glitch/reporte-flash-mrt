@@ -2373,11 +2373,17 @@ function applyTheme(dark){
 
 // Paleta para "Mezcla alimentada por procedencia": cada procedencia conserva siempre el
 // mismo color entre renders (se le asigna uno la primera vez que aparece y se recuerda).
-const MEZCLA_PALETTE = ['#C99700','#5B9BD5','#2f6f62','#B0413E','#8E44AD','#3D9970','#D4AC0D','#7B7D7D','#117864','#A04000','#707070','#E8A33D'];
+// 2-dic-26: el dorado queda reservado para Realito; se quitaron de la paleta los tonos
+// amarillos/dorados (#D4AC0D, #E8A33D) que se confundían con él, y se agregaron colores
+// claramente distintos entre sí.
+const MEZCLA_PALETTE = ['#5B9BD5','#B0413E','#2f6f62','#8E44AD','#3D9970','#A04000','#1F3A93','#7B7D7D','#C2185B','#00838F','#E67E22','#827717'];
 const procColorMap = {};
 let procColorIdx = 0;
 function colorForProcedencia(nombre){
-  if(!procColorMap[nombre]) procColorMap[nombre] = MEZCLA_PALETTE[procColorIdx++ % MEZCLA_PALETTE.length];
+  if(!procColorMap[nombre]){
+    procColorMap[nombre] = /REALITO/i.test(String(nombre)) ? '#C99700'
+      : MEZCLA_PALETTE[procColorIdx++ % MEZCLA_PALETTE.length];
+  }
   return procColorMap[nombre];
 }
 // Total de Stock Estimado: se suma directo de las procedencias que se muestran en
