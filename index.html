@@ -3986,16 +3986,17 @@ function abrirResumen(){
     m = document.createElement('div'); m.id = 'resModal';
     m.innerHTML = '<div class="res-caja"><div class="res-head"><b>📝 Resumen para WhatsApp</b><button type="button" id="resCerrar" title="Cerrar">✕</button></div>'
       + '<textarea id="resTexto" spellcheck="false"></textarea>'
-      + '<div class="res-pie"><span class="nota" id="resNota"></span><button type="button" class="action" id="resCopiar">📋 Copiar</button><button type="button" class="action" id="resWa">WhatsApp</button></div></div>';
+      + '<div class="res-pie"><span class="nota" id="resNota"></span><button type="button" class="action" id="resCopiar">📋 Copiar para WhatsApp</button></div></div>';
     document.body.appendChild(m);
     m.addEventListener('click', e=>{ if(e.target === m) m.classList.remove('abierto'); });
     document.getElementById('resCerrar').onclick = ()=> m.classList.remove('abierto');
     document.getElementById('resCopiar').onclick = async ()=>{
       const t = document.getElementById('resTexto'); const b = document.getElementById('resCopiar');
       try{ await navigator.clipboard.writeText(t.value); }catch(e){ t.select(); document.execCommand('copy'); }
-      b.textContent = '✔ Copiado'; setTimeout(()=> b.textContent = '📋 Copiar', 1800);
+      b.textContent = '✔ Copiado — pégalo en WhatsApp con Ctrl+V'; setTimeout(()=> b.textContent = '📋 Copiar para WhatsApp', 2500);
     };
-    document.getElementById('resWa').onclick = ()=> window.open('https://wa.me/?text=' + encodeURIComponent(document.getElementById('resTexto').value), '_blank');
+    // Sin botón directo a WhatsApp: al mandarlo por enlace (wa.me) WhatsApp de escritorio
+    // convierte los emojis en "�". Copiando y pegando (Ctrl+V) llegan bien.
   }
   document.getElementById('resTexto').value = r.texto;
   document.getElementById('resNota').textContent = (r.pedido !== r.dRef ? 'El día ' + r.pedido + ' aún no tiene captura: ' : '') + 'resumen del 1 al ' + r.fechaTxt + '. Puedes editarlo antes de copiar.';
