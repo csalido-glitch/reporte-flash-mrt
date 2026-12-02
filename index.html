@@ -629,7 +629,19 @@ body.sin-sesion #authGate{ display:flex; }
 #authBar button{ background:none; border:none; color:#5a656d; text-decoration:underline; font-size:11.5px; cursor:pointer; padding:0; }
 body.sin-subir #dropzone, body.sin-subir #btnMaint,
 body.sin-exportar #btnExport, body.sin-exportar #btnExportXlsx,
-body.sin-buzon #btnVerComentarios, body.sin-admin #btnUsuarios, body.sin-semanal #btnSemanal, body.sin-simulador #btnSimulador, body.sin-precios #btnPrecios{ display:none !important; }
+body.sin-buzon #btnVerComentarios, body.sin-admin #btnUsuarios, body.sin-semanal #btnSemanal, body.sin-semanal #btnResumen, body.sin-simulador #btnSimulador, body.sin-precios #btnPrecios{ display:none !important; }
+#btnResumen{ background:none; border:none; color:#7c858d; font-size:12px; cursor:pointer; padding:2px 4px; margin-right:2px; white-space:nowrap; text-decoration:underline dotted; }
+#btnResumen:hover{ color:#13294b; }
+#resModal{ display:none; position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.45); align-items:center; justify-content:center; padding:14px; }
+#resModal.abierto{ display:flex; }
+#resModal .res-caja{ background:#fff; color:#222; border-radius:10px; width:min(560px,100%); max-height:92vh; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,.3); }
+#resModal .res-head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:#13294b; color:#fff; border-radius:10px 10px 0 0; font-size:13.5px; }
+#resModal .res-head button{ background:none; border:none; color:#fff; font-size:18px; cursor:pointer; }
+#resModal textarea{ flex:1; min-height:52vh; margin:10px 14px; padding:10px; font:13px/1.45 Consolas,monospace; border:1px solid #d6d9dd; border-radius:6px; resize:vertical; white-space:pre-wrap; }
+#resModal .res-pie{ display:flex; gap:8px; justify-content:flex-end; padding:0 14px 12px; flex-wrap:wrap; }
+#resModal .res-pie .nota{ flex:1; font-size:11.5px; color:#7c858d; align-self:center; }
+body[data-theme="dark"] #resModal .res-caja{ background:#1e2328; color:#e4e6e8; }
+body[data-theme="dark"] #resModal textarea{ background:#15191d; color:#e4e6e8; border-color:#3a4148; }
 #semModal, #simModal{ display:none; position:fixed; inset:0; z-index:70; background:#fafafa; flex-direction:column; }
 #semModal.abierto, #simModal.abierto{ display:flex; }
 .sem-head{ display:flex; align-items:center; gap:12px; padding:8px 14px; background:#13294b; color:#fff; font-size:13.5px; flex-wrap:wrap; }
@@ -765,7 +777,7 @@ body[data-theme="dark"] .auth-btn{ background:#2a3238; color:#e8e8e8; border-col
         <div class="day-chips" id="dayChips"></div>
       </div>
       <div class="btns">
-        <label class="chart-toggle"><input type="checkbox" id="chkTrend"> Tendencia</label>
+        <button type="button" id="btnResumen" title="Resumen del mes hasta el día seleccionado, listo para WhatsApp">📝 Resumen</button>
         <button class="action" id="btnVerHistorial">📅 Histórico</button>
         <button class="action" id="btnVerPanel">📊 Panel Ejecutivo</button>
         <button class="action" id="btnSemanal">📑 Reporte semanal</button>
@@ -1233,7 +1245,7 @@ function preMostrar(){
   });
 }
 // ── Accesos (solo admin) ──
-const VISTA_TXT = { flash:'Flash', panel:'Panel Ejecutivo', historico:'Histórico', semanal:'Reporte semanal', simulador:'Simulador', precios:'Precios', precios_excel:'Precios (macro Excel)' };
+const VISTA_TXT = { flash:'Flash', panel:'Panel Ejecutivo', historico:'Histórico', semanal:'Reporte semanal', resumen:'Resumen WhatsApp', simulador:'Simulador', precios:'Precios', precios_excel:'Precios (macro Excel)' };
 function accFecha(iso){ const s = selloSubida(iso); return s ? s.fecha + ' ' + s.hora : '—'; }
 async function accCargar(){
   const m = document.getElementById('accMsg'); m.textContent = 'Cargando…'; m.className = 'usr-msg';
@@ -3895,10 +3907,102 @@ function emptyDataset(){
   };
 }
 
-document.getElementById('chkTrend').addEventListener('change', (e)=>{
-  showTrend = e.target.checked;
-  renderCharts();
-});
+// 2-dic-26: se quitó la casilla "Tendencia" (su lugar lo ocupa el botón 📝 Resumen).
+const _chkTrend = document.getElementById('chkTrend');
+if(_chkTrend) _chkTrend.addEventListener('change', (e)=>{ showTrend = e.target.checked; renderCharts(); });
+
+// =====================================================================
+// 📝 RESUMEN PARA WHATSAPP (2-dic-26) — solo con permiso de Reporte semanal
+// Resume el mes desde el día 1 hasta el día seleccionado; si ese día aún no tiene
+// captura, toma el último día anterior que sí la tenga. Metas acumuladas al mismo día.
+// Recuperación por contenido (criterio oficial). Sin párrafo "En corto".
+// =====================================================================
+function resumenWhatsApp(){
+  const dias = state.dias || [];
+  let dRef = Math.min(state.selectedDay || 1, dias.length);
+  while(dRef > 1 && !(Number(dias[dRef-1] && dias[dRef-1].molido_seco) > 0)) dRef--;
+  const dd = dias[dRef-1];
+  if(!dd || !(Number(dd.molido_seco) > 0)) return null;
+  const n = (v)=> Number(v) || 0;
+  const f0 = (v)=> Math.round(v).toLocaleString('en-US');
+  const f = (v,dec)=> Number(v).toLocaleString('en-US',{minimumFractionDigits:dec, maximumFractionDigits:dec});
+  const pct = (a,b)=> b ? (a/b*100) : 0;
+  const pctTxt = (a,b)=> { const p = pct(a,b); return (p >= 99.5 && p < 100 ? f(p,1) : (p >= 100 || p < 95 ? f0(p) : f(p,1))) + '%'; };
+  const rango = dias.slice(0, dRef);
+  const suma = (k)=> rango.reduce((a,d)=> a + n(d[k]), 0);
+  const ton = suma('molido_seco'), hum = suma('molido_humedo'), horas = suma('horas_molienda');
+  const pond = (k)=> { let num=0, den=0; rango.forEach(d=>{ const t=n(d.molido_seco), l=n(d[k]); if(t>0 && l>0){ num+=t*l; den+=t; } }); return den ? num/den : 0; };
+  const leyAu = pond('ley_au'), leyAg = pond('ley_ag');
+  const recAu = recContenido(dRef,'ley_au','recuperacion_au'), recAg = recContenido(dRef,'ley_ag','recuperacion_ag');
+  const ozAu = suma('oz_precipitadas_au'), ozAg = suma('oz_precipitadas_ag'), ozEq = suma('oz_eq_au');
+  const pv = (k)=> { const v = proyValue(dias, k); return n(v); };
+  const metaDia = pv('proy_molienda_dia');
+  const metaTon = n(dd.proy_ton_acum) || metaDia*dRef;
+  const mLeyAu = pv('proy_ley_au_banda'), mLeyAg = pv('proy_ley_ag_banda');
+  const mRecAu = pv('proy_recup_au'), mRecAg = pv('proy_recup_ag');
+  const mOzEq = n(dd.proy_oz_acum) || pv('proy_oz_dia')*dRef;
+  const mOzAu = metaTon*mLeyAu*mRecAu/31.1035, mOzAg = metaTon*mLeyAg*mRecAg/31.1035;
+  const [yy,mm,ddn] = (dd.fecha||'').split('-').map(Number);
+  const diasMes = (yy && mm) ? new Date(yy, mm, 0).getDate() : dias.length;
+  const cierre = dRef >= diasMes;
+  const mesTxt = ((MESES_ES_FULL[mm]||'') + ' ' + (yy||'')).toUpperCase();
+  const fechaTxt = ddn + '-' + (MESES_ES[mm]||'') + '-' + String(yy).slice(2);
+  const dif = ton - metaTon;
+  const difTxt = dif < 0 ? ' (faltan ' + f0(-dif) + ' t)' : ' (+' + f0(dif) + ' t)';
+  const L = [];
+  L.push('*' + (cierre ? 'CIERRE PRELIMINAR' : 'RESUMEN PRELIMINAR') + ' – ' + mesTxt + '*');
+  L.push('Planta de Beneficio Cieneguita · al ' + fechaTxt);
+  L.push('');
+  L.push('⚙️ *MOLIENDA*');
+  L.push('• Molido seco: *' + f0(ton) + ' t* vs meta ' + f0(metaTon) + ' t → *' + pctTxt(ton, metaTon) + '*' + (metaTon ? difTxt.replace('faltan', cierre ? 'faltaron' : 'faltan') : ''));
+  L.push('• Promedio diario: ' + f0(ton/dRef) + ' t/día' + (metaDia ? ' (meta ' + f0(metaDia) + ')' : ''));
+  if(horas > 0) L.push('• Horas de molienda: ' + f0(horas) + ' de ' + f0(24*dRef) + ' h (' + f(pct(horas,24*dRef),1) + '%)');
+  if(hum > 0) L.push('• Humedad promedio: ' + f((1 - ton/hum)*100, 1) + '%');
+  L.push('');
+  L.push('🪨 *LEY DE CABEZA*');
+  L.push('• Au: *' + f(leyAu,2) + ' g/t*' + (mLeyAu ? ' vs ' + f(mLeyAu,2) + ' → ' + pctTxt(leyAu,mLeyAu) : ''));
+  L.push('• Ag: *' + f(leyAg,1) + ' g/t*' + (mLeyAg ? ' vs ' + f(mLeyAg,1) + ' → ' + pctTxt(leyAg,mLeyAg) : ''));
+  L.push('');
+  L.push('♻️ *RECUPERACIÓN* (por contenido)');
+  L.push('• Au: *' + f(recAu*100,1) + '%*' + (mRecAu ? ' vs ' + f(mRecAu*100,1) + '% → ' + pctTxt(recAu,mRecAu) : ''));
+  L.push('• Ag: *' + f(recAg*100,1) + '%*' + (mRecAg ? ' vs ' + f(mRecAg*100,1) + '% → ' + pctTxt(recAg,mRecAg) : ''));
+  L.push('');
+  L.push('💰 *PRODUCCIÓN (oz precipitadas)*');
+  L.push('• Au: *' + f0(ozAu) + ' oz*' + (mOzAu ? ' vs ' + f0(mOzAu) + ' → ' + pctTxt(ozAu,mOzAu) : ''));
+  L.push('• Ag: *' + f0(ozAg) + ' oz*' + (mOzAg ? ' vs ' + f0(mOzAg) + ' → ' + pctTxt(ozAg,mOzAg) : ''));
+  const dEq = ozEq - mOzEq;
+  L.push('• *Oz Eq Au: ' + f0(ozEq) + (mOzEq ? ' vs ' + f0(mOzEq) + ' → ' + pctTxt(ozEq,mOzEq) + '*' + ' (' + (dEq<0?'−':'+') + f0(Math.abs(dEq)) + ' oz)' : '*'));
+  L.push('');
+  if(cierre) L.push('Gracias a todos por el esfuerzo del mes 💪');
+  L.push('_Cifras preliminares' + (cierre ? '' : '; metas acumuladas al ' + fechaTxt) + '; pueden ajustarse con los ensayes finales._');
+  return { texto: L.join('\n'), dRef, fechaTxt, pedido: state.selectedDay };
+}
+function abrirResumen(){
+  if(!authPermiso('semanal','generar el resumen')) return;
+  const r = resumenWhatsApp();
+  if(!r){ alert('No hay días con captura para resumir.'); return; }
+  let m = document.getElementById('resModal');
+  if(!m){
+    m = document.createElement('div'); m.id = 'resModal';
+    m.innerHTML = '<div class="res-caja"><div class="res-head"><b>📝 Resumen para WhatsApp</b><button type="button" id="resCerrar" title="Cerrar">✕</button></div>'
+      + '<textarea id="resTexto" spellcheck="false"></textarea>'
+      + '<div class="res-pie"><span class="nota" id="resNota"></span><button type="button" class="action" id="resCopiar">📋 Copiar</button><button type="button" class="action" id="resWa">WhatsApp</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', e=>{ if(e.target === m) m.classList.remove('abierto'); });
+    document.getElementById('resCerrar').onclick = ()=> m.classList.remove('abierto');
+    document.getElementById('resCopiar').onclick = async ()=>{
+      const t = document.getElementById('resTexto'); const b = document.getElementById('resCopiar');
+      try{ await navigator.clipboard.writeText(t.value); }catch(e){ t.select(); document.execCommand('copy'); }
+      b.textContent = '✔ Copiado'; setTimeout(()=> b.textContent = '📋 Copiar', 1800);
+    };
+    document.getElementById('resWa').onclick = ()=> window.open('https://wa.me/?text=' + encodeURIComponent(document.getElementById('resTexto').value), '_blank');
+  }
+  document.getElementById('resTexto').value = r.texto;
+  document.getElementById('resNota').textContent = (r.pedido !== r.dRef ? 'El día ' + r.pedido + ' aún no tiene captura: ' : '') + 'resumen del 1 al ' + r.fechaTxt + '. Puedes editarlo antes de copiar.';
+  m.classList.add('abierto');
+  registrarAcceso && registrarAcceso('resumen');
+}
+document.getElementById('btnResumen').onclick = abrirResumen;
 document.getElementById('btnExport').onclick = ()=>{
   if(!authPermiso('exportar', 'guardar una copia')) return;
   ['usrTabla','accInt','accRes','accBit'].forEach(i=>{ const e=document.getElementById(i); if(e) e.innerHTML=''; });
