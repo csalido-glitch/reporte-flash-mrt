@@ -3006,6 +3006,99 @@ function parseFletes(aoa, nDias){
     .sort((a,b)=> b.ton - a.ton);
 }
 
+// MINERAL (desde dic-26): una sola hoja con tablas de Excel que reemplaza FLETES,
+// RELACIÓN DE ALIMENTACIÓN y ALIM PROCEDENCIA. Las tablas se ubican por sus encabezados
+// (no por celda fija), así pueden crecer hacia abajo sin romper el parser:
+//   ① Resumen:  Procedencia | ... | Stock al día     -> stockProcedencia
+//   ② Fletes:   Fecha | Procedencia | Camiones | Ton húmedas   -> fletes por día
+//   ③ Alim:     Fecha | Procedencia | Proporción | Ton húmedas -> mezcla por día
+// Solo se toman los días del mes del Balance (el de la primera fecha de ③/④ Control).
+function parseMineral(aoa){
+  const out = { stockProcedencia: [], mezclaPorDia: [], fletesRaw: [], mesRef: null };
+  if(!aoa || !aoa.length) return out;
+  const N = v => v==null ? '' : normTxt(v);
+  const findHdr = (cols) => {
+    for(let r=0;r<aoa.length;r++){
+      const row = aoa[r]||[];
+      for(let c=0;c<row.length;c++){
+        if(N(row[c])!==cols[0]) continue;
+        let ok = true;
+        for(let k=1;k<cols.length;k++){ if(N(row[c+k])!==cols[k]){ ok=false; break; } }
+        if(ok) return {row:r, col:c};
+      }
+    }
+    return null;
+  };
+  const filas = (h, fn) => {
+    for(let r=h.row+1;r<aoa.length;r++){
+      const row = aoa[r]||[];
+      const a = row[h.col], b = row[h.col+1];
+      if((a==null || a==='') && (b==null || b==='')) break; // fin de la tabla
+      fn(row);
+    }
+  };
+  // Mes de referencia: la primera fecha de la tabla de Control (Fecha | Molido húmedo)
+  const hC = findHdr(['FECHA','MOLIDO HUMEDO']);
+  if(hC){
+    const v = (aoa[hC.row+1]||[])[hC.col];
+    if(isDateSerial(v)){ const s = excelSerialToDateStr(v); out.mesRef = s.slice(0,7); }
+  }
+  const diaDe = v => {
+    if(!isDateSerial(v)) return 0;
+    const s = excelSerialToDateStr(v);
+    if(out.mesRef && s.slice(0,7)!==out.mesRef) return 0;
+    return parseInt(s.slice(8,10),10);
+  };
+  // ① Stock al día por procedencia
+  const hR = findHdr(['PROCEDENCIA','CIERRE MES ANTERIOR']);
+  if(hR){
+    const hdr = aoa[hR.row]||[];
+    let cS = -1;
+    for(let c=hR.col;c<hdr.length;c++){ if(N(hdr[c])==='STOCK AL DIA'){ cS=c; break; } }
+    if(cS>=0){
+      filas(hR, row=>{
+        const nom = row[hR.col]; const v = row[cS];
+        if(nom==null || N(nom).startsWith('TOTAL')) return;
+        if(typeof v==='number' && Math.abs(v)>0.004) out.stockProcedencia.push({nombre:String(nom).trim(), valor:v});
+      });
+      out.stockProcedencia.sort((a,b)=> b.valor - a.valor);
+    }
+  }
+  // ③ Alimentado por día (mezcla)
+  for(let i=0;i<31;i++) out.mezclaPorDia.push({total:0, valores:{}});
+  const hA = findHdr(['FECHA','PROCEDENCIA','PROPORCION','TON HUMEDAS']);
+  if(hA){
+    filas(hA, row=>{
+      const d = diaDe(row[hA.col]); const nom = row[hA.col+1]; const t = numv(row[hA.col+3]);
+      if(!d || d>31 || nom==null || !(t>0)) return;
+      const k = String(nom).trim(); const m = out.mezclaPorDia[d-1];
+      m.valores[k] = (m.valores[k]||0) + t; m.total += t;
+    });
+  }
+  // ② Fletes por día
+  const hF = findHdr(['FECHA','PROCEDENCIA','CAMIONES','TON HUMEDAS']);
+  if(hF){
+    filas(hF, row=>{
+      const d = diaDe(row[hF.col]); const nom = row[hF.col+1];
+      if(!d || nom==null || String(nom).trim()==='') return;
+      out.fletesRaw.push({dia:d, nombre:String(nom).trim(), cam:numv(row[hF.col+2]), ton:numv(row[hF.col+3])});
+    });
+  }
+  return out;
+}
+function fletesDesdeMineral(raw, nDias){
+  const nd = Math.max(1, Math.min(31, nDias||31));
+  const acum = new Map();
+  (raw||[]).forEach(f=>{
+    if(f.dia>nd) return;
+    let reg = acum.get(f.nombre);
+    if(!reg){ reg = {nombre:f.nombre, ton:0, camiones:0, porDia:{}, porDiaCamiones:{}}; acum.set(f.nombre, reg); }
+    if(f.ton){ reg.ton += f.ton; reg.porDia[f.dia] = (reg.porDia[f.dia]||0) + f.ton; }
+    if(f.cam){ reg.camiones += f.cam; reg.porDiaCamiones[f.dia] = (reg.porDiaCamiones[f.dia]||0) + f.cam; }
+  });
+  return Array.from(acum.values()).filter(p=> p.ton>0 || p.camiones>0).sort((a,b)=> b.ton - a.ton);
+}
+
 /* ======================  Panel Ejecutivo: Real vs Presupuesto  ======================
    Portado de panel_tabla.html (ya auditado: 24,887 comparaciones, 0 diferencias al
    cerrar — ver AUDITORIA_6-sep-26.md). El presupuesto sale de la meta fija de
@@ -3358,6 +3451,16 @@ function parseDailyWorkbookDynamic(wb, XLSXref){
     }catch(e){ console.error('No se pudo leer la Mezcla alimentada por procedencia', e); }
   }
 
+  // Balance nuevo (dic-26+): si trae la hoja MINERAL, de ahí salen stock, mezcla y fletes.
+  let mineral = null;
+  if(wb.Sheets['MINERAL']){
+    try{
+      mineral = parseMineral(XLSX_.utils.sheet_to_json(wb.Sheets['MINERAL'], {header:1, raw:true, defval:null}));
+      if(mineral.stockProcedencia.length || !wb.Sheets['ALIM PROCEDENCIA']) stockProcedencia = mineral.stockProcedencia;
+      if(!wb.Sheets['RELACIÓN DE ALIMENTACIÓN']) mezclaPorDia = mineral.mezclaPorDia;
+    }catch(e){ console.error('No se pudo leer la hoja MINERAL', e); mineral = null; }
+  }
+
   // 1) Ubicar dinámicamente la fila/columna del día 1 en cada hoja (soluciona corrimiento de FILA)
   const d1R = findDayOneCell(aoaR);
   const d1D = findDayOneCell(aoaD);
@@ -3608,6 +3711,7 @@ function parseDailyWorkbookDynamic(wb, XLSXref){
       fletes = parseFletes(aoaF, dias.length);
     }catch(e){ console.error('No se pudo leer la hoja FLETES', e); }
   }
+  if(mineral && !wb.Sheets['FLETES']) fletes = fletesDesdeMineral(mineral.fletesRaw, dias.length);
 
   return { mes: mesDetectado, dias, totales, stock, stockProcedencia, fletes, ensayePendiente, panel };
 }
