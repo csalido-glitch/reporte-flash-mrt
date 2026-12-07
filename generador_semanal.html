@@ -858,8 +858,16 @@ function mineralSeriesG(){
   const dStock = (pdata.dias || [])[ultimo-1];
   // Semana normal: el stock es el actual del Flash (último día con dato), no el del fin de la semana.
   if(!completo && CTX.stockActual && CTX.stockActual.st.length)
-    return {fl, al, st: CTX.stockActual.st, stockLabel: CTX.stockActual.stockLabel};
-  return {fl, al, st, stockLabel: dStock ? diaLabelG(dStock) : ''};
+    return {fl, al, st: sinBajaG(CTX.stockActual.st), stockLabel: CTX.stockActual.stockLabel};
+  return {fl, al, st: sinBajaG(st), stockLabel: dStock ? diaLabelG(dStock) : ''};
+}
+// 7-dic-26: procedencias dadas de baja (columna «Dar de baja» del balance): ya no salen en
+// el Stock en patio aunque el archivo del mes anterior todavía las traiga. Para agregar
+// otra, se escribe aquí su nombre en minúsculas y sin acentos.
+const PROC_BAJA_G = ['guazapares'];
+function sinBajaG(arr){
+  const norm = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  return (arr||[]).filter(p=> !PROC_BAJA_G.includes(norm(p.nombre)));
 }
 
 // Mide con canvas el nombre más largo de la serie, para reservarle ancho al eje: sin
