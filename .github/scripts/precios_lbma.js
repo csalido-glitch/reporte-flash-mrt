@@ -101,7 +101,8 @@ async function rpc(nombre, cuerpo) {
     console.log('Robot APAGADO desde el Flash' + (est.por ? ' por ' + est.por : '') + (est.actualizado ? ' el ' + est.actualizado.slice(0, 10) : '') + (est.motivo ? ' · motivo: ' + est.motivo : '') + '. No se visito la LBMA.');
     return;
   }
-  const alertas = [];
+  const alertas = [];   // graves: el robot sale en rojo y llega correo
+  const avisos = [];    // 5-dic-26: LBMA vs COMEX solo es aviso (amarillo); los precios ya se guardaron
 
   const l = await leerLBMA();
   const gc = await leerComex('GC=F'), si = await leerComex('SI=F');
@@ -135,11 +136,13 @@ async function rpc(nombre, cuerpo) {
   const auF = f => f.au_am != null && f.au_pm != null ? (f.au_am + f.au_pm) / 2 : (f.au_pm != null ? f.au_pm : f.au_am);
   const fAu = [...lista].reverse().find(f => auF(f) != null && f.au_comex != null);
   if (fAu && Math.abs(fAu.au_comex - auF(fAu)) / auF(fAu) > MAX_DIF_AU)
-    alertas.push('Au ' + fAu.fecha + ': LBMA ' + auF(fAu).toFixed(3) + ' vs COMEX ' + fAu.au_comex + ' (difieren mas de 2 %).');
+    avisos.push('Au ' + fAu.fecha + ': LBMA ' + auF(fAu).toFixed(3) + ' vs COMEX ' + fAu.au_comex + ' (difieren mas de 2 %).');
   const fAg = [...lista].reverse().find(f => f.ag_lbma != null && f.ag_comex != null);
   if (fAg && Math.abs(fAg.ag_comex - fAg.ag_lbma) / fAg.ag_lbma > MAX_DIF_AG)
-    alertas.push('Ag ' + fAg.fecha + ': LBMA ' + fAg.ag_lbma + ' vs COMEX ' + fAg.ag_comex + ' (difieren mas de 4 %).');
+    avisos.push('Ag ' + fAg.fecha + ': LBMA ' + fAg.ag_lbma + ' vs COMEX ' + fAg.ag_comex + ' (difieren mas de 4 %).');
   console.log('Ultimo: ' + JSON.stringify(lista[lista.length - 1]));
+  // Avisos: el precio oficial es la LBMA; COMEX (futuros de Yahoo) solo sirve para comparar.
+  for (const a of avisos) console.log('::warning title=Aviso LBMA vs COMEX::' + a + ' Los precios LBMA si se guardaron.');
   if (alertas.length) {
     console.error('ALERTAS:\n- ' + alertas.join('\n- '));
     process.exit(1);

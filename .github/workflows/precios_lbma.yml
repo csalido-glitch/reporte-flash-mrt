@@ -1,12 +1,15 @@
 # Precios de metales para el Flash de Planta (16-nov-26)
 # Lunes a viernes lee LBMA (Au AM/PM, Ag) y COMEX y los guarda en Supabase.
-# Corre 1 vez al dia, ~9:45 hora Chihuahua (ya esta completo el dia anterior). Tambien a mano: Run workflow.
+# Corre lunes a sabado ~9:45 hora Chihuahua (ya esta completo el dia anterior) y otra vez ~13:15 de respaldo
+# (5-dic-26: GitHub a veces atrasa o salta la corrida programada; el sabado trae el precio del viernes).
+# Volver a correr no duplica nada: solo actualiza los mismos dias. Tambien a mano: Run workflow.
 # La clave robot vive SOLO en Settings > Secrets > Actions > FLASH_CLAVE_ROBOT.
 name: Precios LBMA
 
 on:
   schedule:
-    - cron: '45 15 * * 1-5'
+    - cron: '45 15 * * 1-6'
+    - cron: '15 19 * * 1-6'
   workflow_dispatch:
 
 concurrency:

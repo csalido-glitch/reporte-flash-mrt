@@ -924,14 +924,14 @@ function mineralPintaG(id, serie, maxComun){
       datalabels:{
         display:true, anchor:'end', align:'right', offset:4, clip:false,
         color:'#444', font:{size:10.5*g, weight:'bold'}, textAlign:'left',
-        // El tonelaje y el porcentaje en dos renglones: en una columna angosta,
-        // "20,180 t · 73%" en un solo renglón se come la barra más larga.
-        formatter: v => [fmtG(v,0)+' t', (total ? Math.round(v/total*100) : 0)+'%']
+        // 7-dic-26: tonelaje y % (1 decimal) lado a lado, p. ej. "23,661 t · 66.9%".
+        // El margen derecho del gráfico se amplió para que la etiqueta de la barra más larga no se corte.
+        formatter: v => fmtG(v,0)+' t · '+fmtG(total ? v/total*100 : 0, 1)+'%'
       }
     }]},
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false, devicePixelRatio:2,
-      layout:{ padding:{ right:64*g } },
+      layout:{ padding:{ right:110*g } },
       plugins:{ legend:{display:false}, tooltip:{enabled:false} },
       scales:{
         x:{ min:0, max:max, ticks:{ font:{size:9.5*g}, stepSize:paso, maxRotation:0, autoSkip:false,
