@@ -1,15 +1,16 @@
 # Precios de metales para el Flash de Planta (16-nov-26)
 # Lunes a viernes lee LBMA (Au AM/PM, Ag) y COMEX y los guarda en Supabase.
-# Corre lunes a sabado ~9:45 hora Chihuahua (ya esta completo el dia anterior) y otra vez ~13:15 de respaldo
-# (5-dic-26: GitHub a veces atrasa o salta la corrida programada; el sabado trae el precio del viernes).
+# 8-dic-26: corre cada 30 min de lunes a sabado, de 9:00 a 15:00 hora Chihuahua (GitHub atrasa o se salta corridas).
+# En cuanto queda guardado el precio del ultimo dia habil (lun→vie, sab→vie, resto→ayer) deja una marca en el cache
+# de Actions y las corridas siguientes de ese dia ya no hacen nada. «Run workflow» a mano SIEMPRE corre completo.
 # Volver a correr no duplica nada: solo actualiza los mismos dias. Tambien a mano: Run workflow.
 # La clave robot vive SOLO en Settings > Secrets > Actions > FLASH_CLAVE_ROBOT.
 name: Precios LBMA
 
 on:
   schedule:
-    - cron: '45 15 * * 1-6'
-    - cron: '15 19 * * 1-6'
+    - cron: '0,30 15-20 * * 1-6'
+    - cron: '0 21 * * 1-6'
   workflow_dispatch:
 
 concurrency:
@@ -27,9 +28,33 @@ jobs:
             index.html
             .github/scripts
 
+      # 8-dic-26 · ¿Ya quedo hoy el precio del ultimo dia habil? (marca en el cache de Actions, sin leer la base)
+      - name: Revisar si ya se guardo el precio de hoy
+        id: fecha
+        run: |
+          DOW=$(TZ=America/Chihuahua date +%u)
+          case $DOW in 1) N=3;; 7) N=2;; *) N=1;; esac
+          ESP=$(TZ=America/Chihuahua date -d "-$N day" +%F)
+          echo "Dia habil esperado: $ESP"
+          echo "esperada=$ESP" >> "$GITHUB_OUTPUT"
+      - name: Buscar marca de precio ya guardado
+        id: marca
+        uses: actions/cache/restore@v4
+        with:
+          path: .lbma_ok
+          key: lbma-ok-${{ steps.fecha.outputs.esperada }}
+          lookup-only: true
+      - name: Decidir si se corre
+        id: decide
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "Corrida manual: siempre se corre."; echo "correr=true" >> "$GITHUB_OUTPUT";
+          elif [ "${{ steps.marca.outputs.cache-hit }}" = "true" ]; then echo "Ya esta el precio del ${{ steps.fecha.outputs.esperada }}. No se hace nada."; echo "correr=false" >> "$GITHUB_OUTPUT";
+          else echo "Falta el precio del ${{ steps.fecha.outputs.esperada }}: se corre."; echo "correr=true" >> "$GITHUB_OUTPUT"; fi
+
       # 17-nov-26 · Interruptor del Flash: se revisa ANTES de todo. Si esta apagado no se instala nada ni se visita la LBMA.
       - name: Revisar interruptor del Flash
         id: interruptor
+        if: steps.decide.outputs.correr == 'true'
         env:
           FLASH_CLAVE_ROBOT: ${{ secrets.FLASH_CLAVE_ROBOT }}
         run: |
@@ -66,7 +91,16 @@ jobs:
         if: steps.interruptor.outputs.activo == 'true'
         env:
           FLASH_CLAVE_ROBOT: ${{ secrets.FLASH_CLAVE_ROBOT }}
+          ESPERADA: ${{ steps.fecha.outputs.esperada }}
         run: |
           export SUPABASE_URL=$(grep -o "SUPABASE_URL *= *'[^']*'" index.html | head -1 | cut -d"'" -f2)
           export SUPABASE_ANON_KEY=$(grep -o "SUPABASE_ANON_KEY *= *'[^']*'" index.html | head -1 | cut -d"'" -f2)
           node .github/scripts/precios_lbma.js
+
+      # 8-dic-26 · Deja la marca para que las corridas siguientes de hoy ya no hagan nada
+      - name: Guardar marca de precio ya guardado
+        if: always() && steps.interruptor.outputs.activo == 'true' && hashFiles('.lbma_ok') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lbma_ok
+          key: lbma-ok-${{ steps.fecha.outputs.esperada }}

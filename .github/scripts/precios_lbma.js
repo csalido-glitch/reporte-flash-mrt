@@ -124,6 +124,14 @@ async function rpc(nombre, cuerpo) {
   const t = await rpc('flash_precios_guardar', { p_clave: CLAVE, p_filas: lista });
   console.log('LBMA: ' + l.gold_pm.length + ' dias · COMEX: ' + Object.keys(gc.mapa).length + ' dias');
   console.log('Guardados ' + t + ' dias, del ' + lista[0].fecha + ' al ' + lista[lista.length - 1].fecha);
+  // 8-dic-26: si ya quedo el dia habil esperado (ESPERADA, la calcula el workflow) con oro y plata LBMA,
+  // se deja la marca .lbma_ok para que las corridas siguientes de hoy ya no hagan nada.
+  const esp = process.env.ESPERADA;
+  const fEsp = esp && lista.find(f => f.fecha === esp);
+  if (fEsp && (fEsp.au_am != null || fEsp.au_pm != null) && fEsp.ag_lbma != null) {
+    require('fs').writeFileSync('.lbma_ok', esp + '\n');
+    console.log('Ya quedo el precio LBMA del ' + esp + ': las siguientes corridas de hoy no haran nada.');
+  } else if (esp) console.log('Todavia no hay precio LBMA completo del ' + esp + ': se vuelve a intentar en la siguiente corrida.');
 
   // 3) Alertas
   const conLbma = lista.filter(f => f.au_am != null || f.au_pm != null || f.ag_lbma != null);
