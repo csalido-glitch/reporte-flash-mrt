@@ -2429,8 +2429,12 @@ function mineralSeries(){
   // El stock se deja tal cual lo marca el rango del balance, salvo los residuos de menos
   // de 1 t: son redondeos y arrastres de procedencias ya inactivas, y salían como barras
   // de "0 t" que sólo estorban.
+  // Procedencias dadas de baja (igual que el reporte semanal): no salen en el stock,
+  // tampoco en los meses históricos.
+  const PROC_BAJA = ['guazapares'];
+  const normB = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
   const st = (state.stockProcedencia || []).map(p=>({nombre:p.nombre, valor:Number(p.valor)||0}))
-              .filter(p=> p.valor >= 1).sort((a,b)=> b.valor - a.valor);
+              .filter(p=> p.valor >= 1 && !PROC_BAJA.includes(normB(p.nombre))).sort((a,b)=> b.valor - a.valor);
   return {fl, al, st};
 }
 // En un telefono el bloque cambia de proporciones: filas mas altas (barras mas gruesas),
